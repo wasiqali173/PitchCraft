@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { db, auth } from "../config/firebase";
 import { collection, query, where, getDocs, deleteDoc, doc } from "firebase/firestore";
+import toast from "react-hot-toast";
 
 export default function MyPitches() {
   const [pitches, setPitches] = useState([]);
@@ -28,11 +29,11 @@ export default function MyPitches() {
 
   try {
     await deleteDoc(doc(db, "pitches", id));
-    alert("Pitch deleted successfully ✅");
+    toast.success("Pitch deleted successfully ✅");
     fetchPitches(); // 🔁 Refresh list
   } catch (err) {
     console.error("Error deleting pitch:", err);
-    alert("Failed to delete pitch. Please try again.");
+    toast.error("Failed to delete pitch. Please try again.");
   }
 };
 
@@ -47,12 +48,12 @@ export default function MyPitches() {
         <div className="grid md:grid-cols-2 gap-4">
           {pitches.map((p) => (
             <div key={p.id} className="border p-4 rounded-lg bg-gray-50 shadow-sm">
-              <h3 className="font-semibold text-lg">{p.name}</h3>
+              <h3 className="font-semibold text-lg">{p.idea}</h3>
               <p className="text-sm text-gray-500 mb-2">{p.industry}</p>
               <p className="text-gray-700 line-clamp-4">{p.pitch}</p>
               <button
                 onClick={() => handleDelete(p.id)}
-                className="mt-3 bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
+                className="mt-3 bg-red-500 text-white px-3 py-1 cursor-pointer rounded hover:bg-red-600"
               >
                 Delete
               </button>

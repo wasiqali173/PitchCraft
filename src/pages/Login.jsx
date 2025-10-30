@@ -60,7 +60,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className={`w-full text-white py-3 rounded-lg font-bold transition-all duration-300 ${
+            className={`w-full text-white py-3 cursor-pointer rounded-lg font-bold transition-all duration-300 ${
               loading ? "bg-gray-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"
             }`}
           >

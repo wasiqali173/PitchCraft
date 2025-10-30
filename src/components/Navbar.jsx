@@ -39,7 +39,7 @@ export default function Navbar({ user }) {
               </NavLink>
               <button
                 onClick={handleLogout}
-                className="bg-white text-blue-600 px-3 py-1 rounded-md font-semibold hover:bg-gray-100 transition"
+                className="bg-white text-blue-600 px-3 py-1 rounded-md font-semibold cursor-pointer hover:bg-gray-100 transition"
               >
                 Logout
               </button>

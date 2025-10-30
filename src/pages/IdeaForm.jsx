@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import Loader from "../components/Loader";
 import PitchCard from "../components/PitchCard";
-import { db } from "../config/firebase";
+import { db, auth } from "../config/firebase";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { pitchSchema } from "../utils/pitchSchema";
 import toast from "react-hot-toast";
@@ -16,10 +16,12 @@ export default function IdeaForm({ user }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  const currentUser = user || auth.currentUser; 
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!user) {
-      toast.error("⚠️ Please login first!");
+    if (!currentUser) {
+       toast.error("⚠️ Please login first!");
       return;
     }
 
@@ -27,24 +29,35 @@ export default function IdeaForm({ user }) {
     setResult(null);
 
     try {
-      // Improved system instruction for full HTML generation
-      const systemPrompt = `
-      You are an expert startup pitch & prototype generator.
-      Return only valid JSON according to schema.
-      If the idea includes words like "website", "app", "web application", "sound", or "music",
-      then the "generated_code_html" field must contain a COMPLETE single-file HTML code
-      (with <html>, <head>, <body>, Tailwind CDN, and inline JS if needed).
-      For sound/music ideas, include Tone.js CDN.
-      If unrelated, leave "generated_code_html" empty ("").
-      `;
-
       const payload = {
-        contents: [{ parts: [{ text: `Idea: "${idea}", Industry: "${industry}"` }] }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [
+          {
+            parts: [
+              {
+                text: `Startup Idea: "${idea}"\nIndustry: "${industry}"\nGenerate full startup pitch JSON.`,
+              },
+            ],
+          },
+        ],
+        systemInstruction: {
+          parts: [
+            {
+              text: `
+You are a professional startup pitch generator. 
+If the idea mentions app, website, AI, prototype, or music — 
+generate a *complete, single-file, valid HTML code* inside "generated_code_html".
+Include full <html>, <head>, <body> structure and Tailwind CDN.
+NEVER cut the HTML short. Always output valid JSON strictly matching the schema.
+Pitch tone should be ${tone}.
+              `,
+            },
+          ],
+        },
         generationConfig: {
           responseMimeType: "application/json",
-          maxOutputTokens: 8192,
           responseSchema: pitchSchema,
+          maxOutputTokens: 8192, 
+          temperature: 0.4,
         },
       };
 
@@ -54,43 +67,65 @@ export default function IdeaForm({ user }) {
         body: JSON.stringify(payload),
       });
 
-      if (!response.ok) throw new Error("API request failed");
+      if (!response.ok) {
+        throw new Error("Gemini API Error: " + response.status);
+      }
 
       const data = await response.json();
       const textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      const generated = JSON.parse(textContent);
+
+      let generated = {};
+      try {
+        generated = JSON.parse(textContent);
+      } catch (err) {
+        console.warn("⚠️ Parsing fallback due to bad JSON", err);
+        const clean = textContent
+          .replace(/^```json/i, "")
+          .replace(/^```/, "")
+          .replace(/```$/, "")
+          .trim();
+        generated = JSON.parse(clean);
+      }
 
       setResult(generated);
 
-      
+      // ✅ Save pitch to Firestore
       const safeId = idea.trim().replace(/\s+/g, "_").toLowerCase();
       const pitchRef = doc(db, "pitches", safeId);
 
       await setDoc(pitchRef, {
-        userId: user.uid,
+        userId: currentUser.uid,
         idea,
+        industry,
+        tone,
+        name: generated.name || idea,
         tagline: generated.tagline || "",
         pitch: generated.pitch || "",
         problem: generated.problem || "",
         solution: generated.solution || "",
-        industry,
-        tone,
+        logo_suggestion: generated.logo_suggestion || "",
+        palette: generated.palette || {},
+        generated_code_html: generated.generated_code_html || "",
         createdAt: serverTimestamp(),
       });
 
-      toast.success("✅ Pitch saved successfully!");
+       setIdea("");
+      setIndustry("");
+      setTone("Professional");
+
+     toast.success("🎉 Pitch generated successfully!");
     } catch (err) {
-      console.error("❌ Error generating pitch:", err);
-      toast.error("Failed to generate pitch. Please try again.");
+ console.error("❌ Error generating pitch:", err);
+      toast.error("Something went wrong while generating the pitch.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white p-6 md:p-8 rounded-2xl shadow-xl mt-10 mb-10 transition-all duration-300 hover:shadow-2xl">
-      <h1 className="text-3xl md:text-4xl font-extrabold text-blue-700 text-center mb-6">
-        🚀 Pitch Generator
+    <div className="max-w-xl mx-auto bg-white p-6 rounded-xl shadow-xl mt-8">
+      <h1 className="text-3xl font-bold text-blue-700 text-center mb-6">
+        Pitch Generator
       </h1>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -98,8 +133,8 @@ export default function IdeaForm({ user }) {
           type="text"
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
-          placeholder="Your startup idea (e.g. AI-powered music app)"
-          className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+          placeholder="Your startup idea (e.g. AI music generator app)"
+          className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
           required
         />
 
@@ -107,36 +142,31 @@ export default function IdeaForm({ user }) {
           type="text"
           value={industry}
           onChange={(e) => setIndustry(e.target.value)}
-          placeholder="Industry (e.g. Fintech, AI, HealthTech)"
-          className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+          placeholder="Industry (e.g. Fintech, AI, Music Tech)"
+          className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
           required
         />
 
         <select
           value={tone}
           onChange={(e) => setTone(e.target.value)}
-          className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+          className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
         >
           <option>Professional</option>
           <option>Casual</option>
           <option>Creative</option>
           <option>Friendly</option>
+          <option>Investor-focused</option>
         </select>
 
         <button
+          type="submit"
           disabled={loading}
-          className={`w-full py-3 rounded-lg font-bold text-white shadow-md transition-all duration-300 ${
+          className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
             loading ? "bg-gray-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"
           }`}
         >
-          {loading ? (
-            <div className="flex justify-center items-center">
-              <Loader />
-              <span className="ml-2">Generating...</span>
-            </div>
-          ) : (
-            "Generate Pitch"
-          )}
+          {loading ? <Loader /> : "Generate Pitch"}
         </button>
       </form>
 
