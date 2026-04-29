@@ -2,12 +2,12 @@ import React, { useState } from "react";
 import Loader from "../components/Loader";
 import PitchCard from "../components/PitchCard";
 import { db, auth } from "../config/firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { pitchSchema } from "../utils/pitchSchema";
 import toast from "react-hot-toast";
 
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
 export default function IdeaForm({ user }) {
   const [idea, setIdea] = useState("");
@@ -90,10 +90,9 @@ Pitch tone should be ${tone}.
       setResult(generated);
 
       // ✅ Save pitch to Firestore
-      const safeId = idea.trim().replace(/\s+/g, "_").toLowerCase();
-      const pitchRef = doc(db, "pitches", safeId);
+      
 
-      await setDoc(pitchRef, {
+     await addDoc(collection(db, "pitches"), {
         userId: currentUser.uid,
         idea,
         industry,

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../config/firebase";
+import { auth, db } from "../config/firebase"; // ✅ Firestore bhi import karo
+import { doc, setDoc } from "firebase/firestore"; // ✅ ye bhi zaroori hai
 import toast from "react-hot-toast";
 
 export default function Signup() {
@@ -21,8 +22,20 @@ export default function Signup() {
 
     setLoading(true);
     try {
+      // ✅ Step 1: Create user in Firebase Auth
       const userCred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(userCred.user, { displayName: name });
+      const user = userCred.user;
+
+      // ✅ Step 2: Update display name
+      await updateProfile(user, { displayName: name });
+
+      // ✅ Step 3: Save user info in Firestore
+      await setDoc(doc(db, "users", user.uid), {
+        uid: user.uid,
+        name: name,
+        email: email,
+        createdAt: new Date(),
+      });
 
       toast.success("🎉 Account created successfully!");
       navigate("/");
