@@ -7,7 +7,9 @@ import { pitchSchema } from "../utils/pitchSchema";
 import toast from "react-hot-toast";
 
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+const API_URL =
+  `https://generativelanguage.googleapis.com/v1beta/models/` +
+  `gemini-2.5-flash:generateContent?key=${apiKey}`;
 
 export default function IdeaForm({ user }) {
   const [idea, setIdea] = useState("");
@@ -16,12 +18,53 @@ export default function IdeaForm({ user }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const currentUser = user || auth.currentUser; 
+  const currentUser = user || auth.currentUser;
+
+  // Retry logic for Gemini 503 errors
+  const fetchWithRetry = async (url, options, retries = 3) => {
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      const response = await fetch(url, options);
+
+      if (response.ok) {
+        return response;
+      }
+
+      // Retry only if Gemini returns 503
+      if (response.status === 503 && attempt < retries) {
+        console.warn(`Gemini busy. Retry ${attempt}/${retries}...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+
+      throw new Error(`Gemini API Error: ${response.status}`);
+    }
+  };
+
+
+  const parseGeminiJSON = (textContent) => {
+    try {
+      return JSON.parse(textContent);
+    } catch {
+      const clean = textContent
+        .replace(/^```json/i, "")
+        .replace(/^```/, "")
+        .replace(/```$/, "")
+        .trim();
+
+      return JSON.parse(clean);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!currentUser) {
-       toast.error("⚠️ Please login first!");
+      toast.error("⚠️ Please login first!");
+      return;
+    }
+
+    if (!apiKey) {
+      toast.error("Gemini API key is missing.");
       return;
     }
 
@@ -34,7 +77,9 @@ export default function IdeaForm({ user }) {
           {
             parts: [
               {
-                text: `Startup Idea: "${idea}"\nIndustry: "${industry}"\nGenerate full startup pitch JSON.`,
+                text: `Startup Idea: "${idea}"
+Industry: "${industry}"
+Generate full startup pitch JSON.`,
               },
             ],
           },
@@ -43,11 +88,12 @@ export default function IdeaForm({ user }) {
           parts: [
             {
               text: `
-You are a professional startup pitch generator. 
-If the idea mentions app, website, AI, prototype, or music — 
-generate a *complete, single-file, valid HTML code* inside "generated_code_html".
+You are a professional startup pitch generator.
+If the idea mentions app, website, AI, prototype, or music,
+generate a complete, single-file, valid HTML code inside "generated_code_html".
 Include full <html>, <head>, <body> structure and Tailwind CDN.
-NEVER cut the HTML short. Always output valid JSON strictly matching the schema.
+NEVER cut the HTML short.
+Always output valid JSON strictly matching the schema.
 Pitch tone should be ${tone}.
               `,
             },
@@ -56,43 +102,35 @@ Pitch tone should be ${tone}.
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: pitchSchema,
-          maxOutputTokens: 8192, 
+          maxOutputTokens: 8192,
           temperature: 0.4,
         },
       };
 
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        throw new Error("Gemini API Error: " + response.status);
-      }
+      const response = await fetchWithRetry(
+        API_URL,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        3
+      );
 
       const data = await response.json();
-      const textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
 
-      let generated = {};
-      try {
-        generated = JSON.parse(textContent);
-      } catch (err) {
-        console.warn("⚠️ Parsing fallback due to bad JSON", err);
-        const clean = textContent
-          .replace(/^```json/i, "")
-          .replace(/^```/, "")
-          .replace(/```$/, "")
-          .trim();
-        generated = JSON.parse(clean);
-      }
+      const textContent =
+        data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
 
+      const generated = parseGeminiJSON(textContent);
+
+      // Show result immediately
       setResult(generated);
 
-      // ✅ Save pitch to Firestore
-      
-
-     await addDoc(collection(db, "pitches"), {
+      // Save to Firestore
+      await addDoc(collection(db, "pitches"), {
         userId: currentUser.uid,
         idea,
         industry,
@@ -108,14 +146,22 @@ Pitch tone should be ${tone}.
         createdAt: serverTimestamp(),
       });
 
-       setIdea("");
+    
+      setIdea("");
       setIndustry("");
       setTone("Professional");
 
-     toast.success("🎉 Pitch generated successfully!");
+      toast.success("🎉 Pitch generated successfully!");
     } catch (err) {
- console.error("❌ Error generating pitch:", err);
-      toast.error("Something went wrong while generating the pitch.");
+      console.error("❌ Error generating pitch:", err);
+
+      if (err.message?.includes("503")) {
+        toast.error(
+          "Gemini servers are busy. Please try again in a moment."
+        );
+      } else {
+        toast.error("Something went wrong while generating pitch.");
+      }
     } finally {
       setLoading(false);
     }
@@ -161,8 +207,10 @@ Pitch tone should be ${tone}.
         <button
           type="submit"
           disabled={loading}
-          className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
-            loading ? "bg-gray-400 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700"
+          className={`w-full py-3 rounded-lg cursor-pointer font-bold text-white transition-all ${
+            loading
+              ? "bg-gray-400 cursor-not-allowed"
+              : "bg-blue-600 hover:bg-blue-700"
           }`}
         >
           {loading ? <Loader /> : "Generate Pitch"}

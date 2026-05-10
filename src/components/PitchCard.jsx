@@ -19,17 +19,18 @@ export default function PitchCard({ pitchData }) {
   const primary = palette?.primary || "#2563EB";
   const secondary = palette?.secondary || "#1E40AF";
 
-  
+  // Copy generated HTML code
   const handleCopyCode = () => {
     if (!generated_code_html) {
       toast.error("No code available to copy!");
       return;
     }
+
     navigator.clipboard.writeText(generated_code_html);
     toast.success("✅ Code copied to clipboard!");
   };
 
- 
+
   const handleDownloadPDF = () => {
     const doc = new jsPDF({
       orientation: "portrait",
@@ -38,43 +39,98 @@ export default function PitchCard({ pitchData }) {
     });
 
     let y = 40;
+
+    // Title
     doc.setFontSize(20);
     doc.setTextColor(primary);
     doc.text(name || "Unnamed Startup", 40, y);
     y += 25;
 
-    doc.setFontSize(12);
-    doc.setTextColor(50);
+   
     if (tagline) {
+      doc.setFontSize(12);
+      doc.setTextColor(50);
       doc.text(`"${tagline}"`, 40, y);
-      y += 20;
+      y += 25;
     }
 
+    // Helper function to add sections
     const addTextBlock = (title, text) => {
       if (!text) return;
+
+      // New page if needed before title
+      if (y > 720) {
+        doc.addPage();
+        y = 40;
+      }
+
+      // Section title
       doc.setFontSize(14);
       doc.setTextColor(30, 30, 30);
       doc.text(title, 40, y);
-      y += 16;
+      y += 18;
+
+      // Section content
       doc.setFontSize(12);
       doc.setTextColor(80);
-      const split = doc.splitTextToSize(text, 500);
-      doc.text(split, 60, y);
-      y += split.length * 14 + 10;
+
+      const lines = doc.splitTextToSize(text, 500);
+      doc.text(lines, 60, y);
+
+      y += lines.length * 14 + 20;
     };
 
+    // Add pitch sections
     addTextBlock("Pitch:", pitch);
     addTextBlock("Problem:", problem);
     addTextBlock("Solution:", solution);
     addTextBlock("Logo Suggestion:", logo_suggestion);
 
-    doc.setFontSize(12);
-    doc.setTextColor(100);
-    doc.text(`Primary Color: ${primary}`, 40, y);
-    y += 14;
-    doc.text(`Secondary Color: ${secondary}`, 40, y);
+    // Add colors
+    if (y > 720) {
+      doc.addPage();
+      y = 40;
+    }
 
+    doc.setFontSize(12);
+    doc.setTextColor(50);
+    doc.text(`Primary Color: ${primary}`, 40, y);
+    y += 18;
+
+    doc.text(`Secondary Color: ${secondary}`, 40, y);
+    y += 30;
+
+    // Add generated HTML code
+    if (generated_code_html) {
+      if (y > 700) {
+        doc.addPage();
+        y = 40;
+      }
+
+      doc.setFontSize(15);
+      doc.setTextColor(0, 100, 0);
+      doc.text("Generated HTML Code:", 40, y);
+      y += 20;
+
+      doc.setFontSize(9);
+      doc.setTextColor(50);
+
+      const codeLines = doc.splitTextToSize(generated_code_html, 500);
+
+      codeLines.forEach((line) => {
+        if (y > 760) {
+          doc.addPage();
+          y = 40;
+        }
+
+        doc.text(line, 40, y);
+        y += 12;
+      });
+    }
+
+    // Save PDF
     doc.save(`${name || "pitch"}.pdf`);
+
     toast.success("📄 PDF downloaded successfully!");
   };
 
@@ -97,16 +153,19 @@ export default function PitchCard({ pitchData }) {
             <strong>The Pitch:</strong> {pitch}
           </p>
         )}
+
         {problem && (
           <p>
             <strong>Problem:</strong> {problem}
           </p>
         )}
+
         {solution && (
           <p>
             <strong>Solution:</strong> {solution}
           </p>
         )}
+
         {logo_suggestion && (
           <p>
             <strong>Logo Idea:</strong> {logo_suggestion}
@@ -115,13 +174,14 @@ export default function PitchCard({ pitchData }) {
       </div>
 
       {palette && (
-        <div className="mt-4 flex gap-3">
+        <div className="mt-4 flex flex-wrap gap-3">
           <span
             className="p-2 rounded text-white text-sm font-medium"
             style={{ backgroundColor: primary }}
           >
             Primary: {primary}
           </span>
+
           <span
             className="p-2 rounded text-white text-sm font-medium"
             style={{ backgroundColor: secondary }}
@@ -131,17 +191,17 @@ export default function PitchCard({ pitchData }) {
         </div>
       )}
 
-      
       {generated_code_html && (
         <div className="mt-6 border-t pt-4">
           <h4 className="font-bold text-green-700 mb-2">
             Generated Code (HTML)
           </h4>
+
           <pre className="bg-gray-900 text-green-300 p-4 rounded-lg overflow-x-auto whitespace-pre-wrap text-sm">
             {generated_code_html}
           </pre>
 
-          <div className="flex gap-3 mt-3">
+          <div className="flex flex-wrap gap-3 mt-3">
             <button
               onClick={handleCopyCode}
               className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm cursor-pointer font-medium transition"
